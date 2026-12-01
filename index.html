@@ -935,6 +935,7 @@ let nativeMediaRecorder = null;
 let nativeAudioChunks = [];
 let nativeRecordingActiveKey = null;
 const nativeAudioUrls = {};
+const nativeRecordedSlots = {};
 
 function toggleNativeAudioRecording(slotKey, playerContainerId, statusElId) {
   const statusEl = document.getElementById(statusElId);
@@ -990,6 +991,7 @@ function toggleNativeAudioRecording(slotKey, playerContainerId, statusElId) {
       }
       const url = URL.createObjectURL(blob);
       nativeAudioUrls[slotKey] = url;
+      nativeRecordedSlots[slotKey] = true;
       nativeRecordingActiveKey = null;
 
       if (playerBox) {
@@ -1254,6 +1256,57 @@ function renderT1BAS() {
   });
 }
 
+
+function computeJuniorSpeakingScore(setObj) {
+  const cleanWords = (str) => (str || '').toLowerCase().replace(/[^a-z0-9'\s]/g, '').split(/\s+/).filter(Boolean);
+  const repeats = setObj.speaking_listen_and_repeat || [];
+  let repPctSum = 0;
+  let repCount = 0;
+
+  repeats.forEach((targetSent, idx) => {
+    const typed = document.getElementById(`ans-jr-rep-${idx}`)?.value.trim() || '';
+    const hasNative = !!nativeRecordedSlots[`${setObj.set_id}-rep-${idx}`];
+    const tWords = cleanWords(targetSent);
+    const sWords = cleanWords(typed);
+    if (sWords.length > 0 && tWords.length > 0) {
+      const hits = tWords.filter(w => sWords.includes(w)).length;
+      repPctSum += Math.min(100, Math.round((hits / tWords.length) * 100));
+      repCount++;
+    } else if (hasNative) {
+      repPctSum += 75; // Credit native recording attempt when transcript isn't typed
+      repCount++;
+    }
+  });
+
+  const partARaw = repeats.length > 0 ? (repPctSum / repeats.length) : 0; // 0..100
+  const partAScore = Math.round((partARaw / 100) * 40); // max 40 pts
+
+  const intText = document.getElementById('ans-jr-interview')?.value.trim() || '';
+  const intNative = !!nativeRecordedSlots[`${setObj.set_id}-int`];
+  const intWords = cleanWords(intText).length;
+  let partBScore = 0;
+  if (intWords >= 8) partBScore = 30;
+  else if (intWords >= 3) partBScore = 20;
+  else if (intWords > 0 || intNative) partBScore = 15;
+
+  const f45Text = document.getElementById('ans-jr-45s')?.value.trim() || '';
+  const f45Native = !!nativeRecordedSlots[`${setObj.set_id}-45s`];
+  const f45Words = cleanWords(f45Text).length;
+  let partCScore = 0;
+  if (f45Words >= 12) partCScore = 30;
+  else if (f45Words >= 5) partCScore = 22;
+  else if (f45Words > 0 || f45Native) partCScore = 15;
+
+  const totalSpeakingScore = Math.min(100, partAScore + partBScore + partCScore);
+  return {
+    totalSpeakingScore,
+    partAScore,
+    partBScore,
+    partCScore,
+    hasAnySpeakingAttempt: (repCount > 0 || intWords > 0 || intNative || f45Words > 0 || f45Native)
+  };
+}
+
 function submitExamToTeacher() {
   stopAudio();
   const p = getProfile();
@@ -1292,12 +1345,18 @@ function submitExamToTeacher() {
       const rep0 = document.getElementById('ans-jr-rep-0')?.value.trim() || '';
       const rep1 = document.getElementById('ans-jr-rep-1')?.value.trim() || '';
       const rep2 = document.getElementById('ans-jr-rep-2')?.value.trim() || '';
-      const intAns = document.getElementById('ans-jr-interview')?.value.trim() || '(未填寫口說訪談)';
-      const f45Ans = document.getElementById('ans-jr-45s')?.value.trim() || '(未填寫45秒口語對答)';
-      if (rep0 || rep1 || rep2 || intAns !== '(未填寫口說訪談)' || f45Ans !== '(未填寫45秒口語對答)') {
-        p.skills["Speaking 國一口說跟讀與訪談"] = Math.min(100, p.skills["Speaking 國一口說跟讀與訪談"] + 6);
+      const spkEval = computeJuniorSpeakingScore(s);
+      const rep0 = document.getElementById('ans-jr-rep-0')?.value.trim() || (nativeRecordedSlots[`${s.set_id}-rep-0`] ? '[已錄製原生音檔]' : '');
+      const rep1 = document.getElementById('ans-jr-rep-1')?.value.trim() || (nativeRecordedSlots[`${s.set_id}-rep-1`] ? '[已錄製原生音檔]' : '');
+      const rep2 = document.getElementById('ans-jr-rep-2')?.value.trim() || (nativeRecordedSlots[`${s.set_id}-rep-2`] ? '[已錄製原生音檔]' : '');
+      const intAns = document.getElementById('ans-jr-interview')?.value.trim() || (nativeRecordedSlots[`${s.set_id}-int`] ? '[已錄製原生音檔]' : '(未填寫口說訪談)');
+      const f45Ans = document.getElementById('ans-jr-45s')?.value.trim() || (nativeRecordedSlots[`${s.set_id}-45s`] ? '[已錄製原生音檔]' : '(未填寫45秒口語對答)');
+      if (spkEval.hasAnySpeakingAttempt) {
+        p.skills["Speaking 國一口說跟讀與訪談"] = Math.max(p.skills["Speaking 國一口說跟讀與訪談"], Math.min(100, Math.round((p.skills["Speaking 國一口說跟讀與訪談"] + spkEval.totalSpeakingScore) / 2)));
       }
-      writingText = `[國一口說跟讀]
+      writingText = `[口說得分：${spkEval.totalSpeakingScore} / 100（跟讀 ${spkEval.partAScore}/40 · 訪談 ${spkEval.partBScore}/30 · 45秒對答 ${spkEval.partCScore}/30）]
+
+[國一口說跟讀]
 1. ${rep0 || '(未錄音)'}
 2. ${rep1 || '(未錄音)'}
 3. ${rep2 || '(未錄音)'}
@@ -1358,6 +1417,7 @@ ${s.writing_email.sample_4_5}`;
     status: 'submitted',
     objectiveScore: objScore,
     objectiveTotal: objTotal,
+    speakingScore: (currentTier === 'tier0') ? computeJuniorSpeakingScore(getActiveTierSets()[currentSetIdx]).totalSpeakingScore : null,
     wrongItems,
     writingText,
     modelAnswer,
@@ -1373,7 +1433,8 @@ ${s.writing_email.sample_4_5}`;
   list.unshift(submission);
   saveSubmissions(list);
 
-  alert(`🎉 交卷成功！獲得 +${earnedXp} XP！\n客觀題得分：${objScore} / ${objTotal}\n（可至「檢討訂正」查看錯題解析、口說跟讀對照與範文）`);
+  const spkLine = (currentTier === 'tier0') ? `\n口說得分：${submission.speakingScore} / 100` : '';
+  alert(`🎉 交卷成功！獲得 +${earnedXp} XP！\n客觀題得分：${objScore} / ${objTotal}${spkLine}\n（可至「檢討訂正」查看錯題解析、口說跟讀對照與範文）`);
   switchStudentSubView('records');
 }
 
@@ -1421,7 +1482,7 @@ function renderStudentRecords() {
           <div><strong>${sub.setId}</strong> · ${sub.tierLabel} <span style="font-size:0.82rem; color:var(--muted);">(${sub.submittedAt})</span></div>
           ${statusMap[sub.status]}
         </div>
-        <p><strong>客觀題得分：</strong>${sub.objectiveScore} / ${sub.objectiveTotal} ｜ <strong>預估/核定級分：</strong>${sub.teacherFinalBand} 分</p>
+        <p><strong>客觀題得分：</strong>${sub.objectiveScore} / ${sub.objectiveTotal}${sub.speakingScore !== null && sub.speakingScore !== undefined ? ` ｜ <strong>口說得分：</strong><span style="color:var(--junior); font-weight:800;">${sub.speakingScore} / 100</span>` : ''} ｜ <strong>預估/核定級分：</strong>${sub.teacherFinalBand} 分</p>
         ${wrongHtml}
         <div style="background:#f8fafc; padding:10px 12px; border-radius:8px; margin-top:8px;">
           <strong>我的原始作答（含口說與寫作）：</strong><pre style="white-space:pre-wrap; font-family:inherit; margin:4px 0;">${sub.writingText}</pre>
