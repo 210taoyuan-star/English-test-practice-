@@ -156,7 +156,7 @@
 <body>
 
 <header>
-  <h1>🎓 TOEFL 2026 全學齡 80 套題庫 App (含國一口說互動模組)</h1>
+  <h1>🎓 TOEFL 2026 全學齡 80 套題庫 App <span style='font-size:0.75rem; opacity:0.85;'>(v6.2)</span></h1>
   <div class="role-switch">
     <button class="role-btn active" id="role-student-btn" onclick="switchRole('student')">👨‍🎓 學生個人化中心</button>
     <button class="role-btn" id="role-teacher-btn" onclick="switchRole('teacher')">👩‍🏫 老師教學工作台</button>
@@ -166,6 +166,18 @@
 <div id="file-protocol-tip" class="hidden" style="background:#fef3c7; color:#92400e; padding:10px 18px; font-size:0.86rem; border-bottom:1px solid #f59e0b; text-align:center;">
   💡 <strong>防重複詢問麥克風提示：</strong>您目前以本機檔案 (<code>file://</code>) 開啟，瀏覽器安全機制會每次重問麥克風權限。建議雙擊資料夾內的 <strong>「點我啟動托福題庫.command」</strong>（透過 <code>http://localhost:8765</code> 開啟），只需按一次「永遠允許」即可全自動免詢問！
 </div>
+
+<div id="js-runtime-error-banner" class="hidden" style="background:#fee2e2; color:#991b1b; padding:10px 16px; font-size:0.85rem; border-bottom:2px solid #dc2626; font-weight:700;"></div>
+<script>
+window.addEventListener('error', function(e) {
+  var b = document.getElementById('js-runtime-error-banner');
+  if (b) {
+    b.classList.remove('hidden');
+    b.textContent = '⚠️ 網頁腳本錯誤：' + (e.message || '未知錯誤') + '（行號：' + (e.lineno || '?') + '）';
+  }
+});
+</script>
+
 <div class="audio-studio-bar">
   <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
     <span>🎙️ <strong>高音質語音引擎：</strong></span>
@@ -1342,9 +1354,6 @@ function submitExamToTeacher() {
 
     const emailAns = document.getElementById('ans-t1-email').value.trim() || '(學生未填寫短郵件作答)';
     if (isJunior) {
-      const rep0 = document.getElementById('ans-jr-rep-0')?.value.trim() || '';
-      const rep1 = document.getElementById('ans-jr-rep-1')?.value.trim() || '';
-      const rep2 = document.getElementById('ans-jr-rep-2')?.value.trim() || '';
       const spkEval = computeJuniorSpeakingScore(s);
       const rep0 = document.getElementById('ans-jr-rep-0')?.value.trim() || (nativeRecordedSlots[`${s.set_id}-rep-0`] ? '[已錄製原生音檔]' : '');
       const rep1 = document.getElementById('ans-jr-rep-1')?.value.trim() || (nativeRecordedSlots[`${s.set_id}-rep-1`] ? '[已錄製原生音檔]' : '');
